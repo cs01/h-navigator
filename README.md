@@ -2,7 +2,7 @@
 
 ### H Navigator
 
-H Navigator is a highly-modified, privacy-hardened service runtime and web browser for H-Linux, built on Brave Origin (nightly).
+H Navigator is a highly-modified, privacy-hardened service runtime and web browser for GNU Operating System / H-Linux, built on Brave Origin (nightly).
 
 ---
 
@@ -11,14 +11,19 @@ H Navigator is a highly-modified, privacy-hardened service runtime and web brows
 *   **H-Profile Interpreter (w/ legacy-fallback):** A native interpreter for profile administration, backups and restoration.
 *   **Blockchain Entropy (w/ fallback-mode):** Anonymous, local key generation maximizing runtime unpredictability and cryptographic security.
 *   **Smart UI bootstrap (w/ fallback-mde):** Adaptive UI detection schema.
-*   **Dual-Pulse:** A zero-CPU C-based heartbeat monitor with graceful termination features.
-*   **Sextant Integration:** Live core monitoring via the `sextant.sh` script.
-*   **Tamper-proof builds:** Air-gapped, dual-SHA-512 .dsigned caching mechanism guaranteeing integrity of packages before execution during build.
-*   **Tamper-proof operations:** Air-gapped operations mechanism.
+*   **Dual-Pulse:** A zero-CPU C-based heartbeat monitor with graceful termination features, recompiled using Safe-C for improved memory efficiency.
+*   **Re-engineered Rust Execution Pipeline:** Entirely rewritten execution infrastructure, implemented in Rust for improved execution efficiency and responsiveness.
+*   **Bundled Terminal Console:** Native Rust-built terminal console, compiled at build time, providing access to the H-Navigator runtime service and SEXTANT.
+*   **H Navigator DOS (H-DOS):** Integrated DOS-like execution environment with a bundled H-EDIT text editor.
+*   **SEXTANT Integration:** Rewritten resource monitoring system with whole-process-tree capture for comprehensive runtime visibility.
+*   **Image Metadata Protection:** StripImageMetadataV1 feature, enabled by default, for automatic image metadata stripping.
+*   **Tamper-proof Builds:** Air-gapped, dual-SHA-512 .dsigned caching mechanism guaranteeing integrity of packages before execution during build.
+*   **Tamper-proof Operations:** Air-gapped operational mechanism.
 *   **Singleton Jailbreak:** Automated stale-lock removal.
 *   **Hardened Flags:** Pre-configured for GNU Operating System / H-Linux proxy server usage and user-data standards.
-*   **Unique Identity:** Dynamic window enforcement.
+*   **Unique Identity:** Dynamic window enforcement through the H Navigator Window Manager, rewritten in C++ and compiled using Safe-C.
 *   **Tightened Integration:** Extensions and Modules compiled at build time (Cloaq+BPC).
+*   **Runtime Integration:** Zenit compositor rule integration for correct opacity, shadow and background-blur handling of Brave override-redirect preview windows.
 
 ---
 
@@ -44,8 +49,10 @@ Ensure the following are installed and available on GNU Operating System / H-Lin
 *   `Human Command Layer`
 *   `H-Linux Environment Library`
 *   `nullfsvfs-dkms`
-*   `GCC + Clang` (yes, both)
 *   `ccache`
+*   `GCC + Clang`
+*   `Safe-C`
+*   `Rust`
 *   `sh2c` (optional)
 *   `adwaita-amoled-main` (optional)
 
@@ -78,6 +85,8 @@ To build and install H Navigator and its associated components on H-Linux:
 #### Contributors
 
 Chris McGimpsey-Jones <chrisjones.unixmen@gmail.com>
+
+(Safe-C components and integration) Chad Smith <chadsmith.software@gmail.com>
 
 (cloaq) www1z4rd <https://www.github.com/www1z4rd>
 

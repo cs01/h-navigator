@@ -13,11 +13,14 @@ source /usr/local/lib/h-linux-env.hash
 # -----------------------------------------------------------------------------
 
 # CHANGELOG NOTABLES
-#
-# Version 7.0.0sp1 (Service Pack 1) introduced an entirely rebuilt execution pipeline, written entirely in Rust.
-    # Introduced own included terminal console, compiled at install/upgrade (rust)
-    # Introduced H Navigator H-DOS
+#   
+# Version 7.0.0sp1 (Service Pack 1) introduced re-engineered execution pipeline, entirely in Rust
+    # Introduced bundled terminal console, compiled at install/upgrade (rust)
+    # Introduced H Navigator DOS (H-DOS), with bundled text editor (H-EDIT binary)
+    # Introduced rewritten SEXTANT resource monitor capturing whole of process tree
+    # Switched Pulse compiler, now compiled with Safe-C for improved memory efficiency
     # Recompiled netcheck binary with -r arg for extended portability
+    # Introduced StripImageMetadataV1 feature, enabled by default
 # Version 7.0.0 now includes automatic compile with precompiled executable binary fallback, and linking to bpc module
     # smart ui bootstrap
     # gtk4 w/ dark-mode
@@ -90,9 +93,13 @@ cleanup() {
     kill $KILL_PULSE_PID 2>/dev/null
     rm -f /tmp/h_navigator_pulse 2>/dev/null
 
-    # 3. Terminate Brave and SEXTANT if still running
+    # 3a. Terminate Brave and SEXTANT if still running
     pkill -TERM -f brave-browser-nightly 2>/dev/null
     pkill -TERM -f sextant.sh 2>/dev/null
+    
+    # 3b. Also terminate the H Navigator Window Manager process
+    [[ -n "$WM_PID" ]] && kill "$WM_PID" 2>/dev/null
+    pkill -TERM -f h-navigator-window-manager 2>/dev/null
 
     # 4. Securely shred Gobble Chain session keys
     shred -u /tmp/1V/sys/ctrl/strgctrl0/strgpri0/vfunit0-drive_C/h_navigator_auth_tmp* 2>/dev/null || true
@@ -396,7 +403,7 @@ if [[ -z "$BRAVE_PID" ]]; then
   BRAVE_PID=$(pgrep -f "/opt/hlinux/brave-nightly/brave" | sort -n | head -1)
 fi
 
-sayln; and say "Monitoring H Navigator PID: $BRAVE_PID"
+sayln; and say "Monitoring H Navigator. PID: $BRAVE_PID"
 
 # Launch Sextant core monitor in a new terminal window
 SEXTANT_PATH="$(realpath "$(dirname "$0")/sextant.sh")"
@@ -412,9 +419,10 @@ else
   say "SEXTANT: sextant.sh not found or not executable at $SEXTANT_PATH — skipping monitor."
 fi
 
-# Start C++ window manager for title enforcement
-if [ -n "$BRAVE_PID" ]; then
+# Start C++ window manager for title enforcement and capture PID
+if [[ -n "$BRAVE_PID" && -x "$HOME/.hwm/bin/h-navigator-window-manager" ]]; then
     "$HOME/.hwm/bin/h-navigator-window-manager" "$BRAVE_PID" &
+    WM_PID=$!
 fi
 
 # Keep SSL bypass crack
@@ -447,13 +455,15 @@ sayln
 
 say "H Navigator is running."
 
+waitfor 12s
+
 # Verbose output can follow, likely limited
 sayln
 say "------------------------------------------------------------"
 say "                  Warnings and Errors Log!                  "
-say ""
-say "Note:  The 'BadWindow' output is the backend detection      "
-say "       service doing its job. Not an error!                 "
+sayln
+say "  Note: The 'BadWindow' output is the backend detection     "
+say "  service doing its job. Not an error!                      "
 say "------------------------------------------------------------"
 sayln
 

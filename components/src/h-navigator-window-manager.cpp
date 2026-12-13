@@ -1,3 +1,18 @@
+/*
+ * H Navigator Window Manager
+ * Safe-C implementation (C++)
+ *
+ * Responsibility:
+ * Enforce the H Navigator title on X11 windows.
+ *
+ * Copyright (c) 2026 Harmonious Platform Systems
+ * https://www.freedompublishersunion.net
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ */
+
 
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -11,24 +26,13 @@
 #include <signal.h>
 #include <unistd.h>
 
-// ==================================================
-// H Navigator Window Manager
-// Safe C++ implementation
-//
-// Responsibility:
-// Enforce the H Navigator title on Brave X11 windows.
-//
-// ==================================================
-
 static constexpr const char* WINDOW_TITLE =
     "H Navigator [!CRACKED by cipheranarchist!]. "
     "Version 7.0.0 (Service Pack 1), built on Brave Origin. "
     "[Patched with Singleton Jailbreak]";
 
 
-// ==================================================
-// PID argument parser
-// ==================================================
+/* PID arg parser */
 
 __unsafe pid_t parse_pid(int argc, char** argv) {
 
@@ -46,9 +50,7 @@ __unsafe pid_t parse_pid(int argc, char** argv) {
 }
 
 
-// ==================================================
-// X11 window PID verification
-// ==================================================
+/* X11 window PID verification */
 
 __unsafe bool window_matches_pid(
     Display* display,
@@ -108,9 +110,7 @@ __unsafe bool window_matches_pid(
 }
 
 
-// ==================================================
-// Recursive X11 window discovery
-// ==================================================
+/* Recursive X11 window discovery */
 
 __unsafe void collect_windows(
     Display* display,
@@ -171,9 +171,48 @@ __unsafe void collect_windows(
 }
 
 
-// ==================================================
-// Window title enforcement
-// ==================================================
+/* 'thisissafe' crack helper */
+
+
+__unsafe bool is_privacy_error(
+    Display* display,
+    Window window,
+    Atom net_wm_name,
+    Atom utf8_string
+) {
+    Atom actual_type;
+    int actual_format;
+    unsigned long item_count;
+    unsigned long bytes_after;
+    unsigned char* prop = nullptr;
+
+    int status = XGetWindowProperty(
+        display,
+        window,
+        net_wm_name,
+        0,
+        256,
+        False,
+        utf8_string,
+        &actual_type,
+        &actual_format,
+        &item_count,
+        &bytes_after,
+        &prop
+    );
+
+    bool found = false;
+    if (status == Success && prop != nullptr) {
+        if (std::strstr(reinterpret_cast<const char*>(prop), "Privacy error") != nullptr) {
+            found = true;
+        }
+        XFree(prop);
+    }
+    return found;
+}
+
+
+/* Window title enforcement */
 
 __unsafe void update_titles(
     Display* display,
@@ -212,14 +251,18 @@ __unsafe void update_titles(
 
     for (Window window : windows) {
 
-        // Legacy window title
+        if (is_privacy_error(display, window, net_wm_name, utf8_string)) {
+            continue;
+        }
+
+            // Legacy window title
         XStoreName(
             display,
             window,
             WINDOW_TITLE
         );
 
-        // Modern EWMH UTF-8 window title
+            // Modern EWMH UTF-8 window title
         XChangeProperty(
             display,
             window,
@@ -236,22 +279,32 @@ __unsafe void update_titles(
         XFlush(display);
 }
 
-// ==================================================
-// Native runtime supervisor
-// ==================================================
+
+/* Non-fatal X11 error handler */
+
+__unsafe int x11_error_handler(Display* /*display*/, XErrorEvent* event) {
+    if (event->error_code == BadWindow || event->error_code == BadDrawable) {
+        return 0;
+    }
+    return 0;
+}
+
+
+/* Native runtime supervisor */
 
 __unsafe void run_manager(pid_t brave_pid) {
 
     Display* display = XOpenDisplay(nullptr);
 
     if (display == nullptr) {
-
         std::printf(
             "Cannot connect to X11 display.\n"
         );
 
         return;
     }
+    
+    XSetErrorHandler(x11_error_handler);
 
     std::printf(
         "H Navigator Window Manager active. PID: %ld\n",
@@ -279,9 +332,7 @@ __unsafe void run_manager(pid_t brave_pid) {
 }
 
 
-// ==================================================
-// Entry point
-// ==================================================
+/* Entry point */
 
 int main(int argc, char** argv) {
 

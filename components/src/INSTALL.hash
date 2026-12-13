@@ -20,7 +20,7 @@ export SRCDEST="/tex"
 
 LOGO_SOURCE="assets/h-navigator-logo-transparent_128px.png"
 LOGO_TARGET="$HOME/Pictures"
-DEB_NAME="brave-browser-nightly_1.102.52_amd64.deb"
+DEB_NAME="brave-browser-nightly_1.103.33_amd64.deb"
 DEB_PATH="$SRCDEST/$DEB_NAME"
 DSIGNED_NAME="${DEB_NAME}.dsigned"
 DSIGNED_PATH="$SRCDEST/$DSIGNED_NAME"
@@ -139,36 +139,38 @@ newdir-dev $HOME/.hwm/scripts
 copy-dev components/cracker_guardian $HOME/.hwm/scripts/
 say -e "\033[90m[THIS STEP INTENTIONALLY SUPPRESSED]\033[0m"; and sayln
 
-# Compile+install C pulse component
-echo -e "\033[1;36m[GCC]\033[0m Compiling C pulse monitor..."
-ccache gcc components/src/pulse.c -o components/pulse || { echo "Failed to compile pulse. Aborting."; exit 1; }
 
-echo "Installing pulse binary to /usr/bin..."
+# Compile+install C pulse component
+say -e "\033[1;36m[SAFE-C]\033[0m Compiling Pulse monitor..."
+$HOME/safe-c-linux-x86_64/bin/safecc components/src/pulse.c -o components/pulse || { echo "Failed to compile Pulse or Safe-C not installed. Aborting."; exit 1; }
+
+echo "Installing Pulse binary to /usr/bin..."
 elevate cp -f components/pulse /usr/bin/pulse
 elevate chmod +x /usr/bin/pulse
 
 # Clean up local bin
-rm -f  components/pulse
+rm -f components/pulse
 echo "Pulse binary installed."
 echo
 
 # Compile+install C profile interpreter
-echo -e "\033[1;36m[CLANG]\033[0m Compiling C profile interpreter..."
+echo -e "\033[1;36m[CLANG]\033[0m Compiling H-Profile interpreter..."
 ccache clang components/src/h_profile.c -o components/h-profile || { echo "Failed to compile h-profile. Aborting."; exit 1; }
 
-echo "Installing h-profile binary to /usr/bin..."
+echo "Installing H-Profile binary to /usr/bin..."
 elevate cp -f components/h-profile /usr/bin/h-profile
 elevate chmod +x /usr/bin/h-profile
 
 # Clean up local bin
 rm -f components/h-profile
-echo "Profile interpreter installed."
+echo "H-Profile interpreter installed."
 echo
 
 # Install additional components for Blackbox-hwm integration
-say "Installing additional components (extensions, modules linking, terminal console and H-DOS)..."
+say "Installing additional components (extensions, modules linking, window manager, terminal console and H-DOS)..."
    # If these two dirs are not created already you are doing something wrong
 mkdir -p $HOME/.hwm
+mkdir -p $HOME/.hwm/bin
 mkdir -p $HOME/.hwm/scripts
 mkdir -p $HOME/.hwm/extensions
 
@@ -196,13 +198,26 @@ chmod +x $HOME/.hwm/scripts/h_navigator_profile
 ln -s -f $HOME/.hwm/scripts/h_navigator_exec $HOME/.hwm/scripts/h_navigator
 cp -f assets/w3c.png $HOME/Pictures/w3c.png
 
+
+sayln
+
+# Install H Navigator Window Manager (compile with Safe-C)
+say -e "\033[1;36m[SAFE-C]\033[0m Compiling and Installing H Navigator Window Manager..."
+$HOME/safe-c-linux-x86_64/bin/safec++ -stdlib=libc++ -std=c++20 -O2 \
+    components/src/h-navigator-window-manager.cpp \
+    -o $HOME/.hwm/bin/h-navigator-window-manager \
+    -lX11 || { say "Window Manager failed or Safe-C not installed. Aborting."; exit 1; }
+
+say "H Navigator Window Manager installed."; and sayln
+
+
 # Compile Rio terminal (as part of the Rust-based exec pipeline)
-sayln; and say "Compiling the terminal console..."
+say "Compiling the terminal console..."
 
     # Goto src dir
 goto components/src
     # Clone git repo
-rm -fr rio; and git clone --depth=1 https://github.com/raphamorim/rio.git
+reap -r rio; and git clone --depth=1 https://github.com/raphamorim/rio.git
     # Goto repo dir
 goto rio
     # Compile bin
@@ -214,16 +229,17 @@ newdir-dev $HOME/.config/rio
 copy-dev $up/$up/$up/assets/config.toml $HOME/.config/rio/config.toml
     
     # Confirm to user
-sayln; and say "Terminal console has been compiled and installed."; and sayln
+say "Terminal console has been compiled and installed."; and sayln
 
 # Return twice for next step
 goto $up/$up
+
 
 # -----------------------------------------------------------------------------
 # H-Navigator DOS (H-DOS) Installation
 # -----------------------------------------------------------------------------
 
-say "Compiling H-Navigator DOS (H-DOS)..."; and sayln
+say "Compiling H-Navigator DOS (H-DOS)..."
 
 # Compile launcher
 ccache clang src/h_dos.c -o h-dos || {
@@ -240,6 +256,8 @@ copy-dev scripts/h_dos $HOME/.hwm/scripts/h_dos
 # Initialize workspace without modifying existing contents (upgrade safe) / leave as Bash syntax
 mkdir -p "$HOME/.hwm/h-navigator/h-dos/"{system/config,bin,home,projects,temp,data}
 
+copy-dev bin/HEDIT $HOME/.hwm/h-navigator/h-dos/bin/HEDIT
+
 say "H-DOS compiled and installed."; and sayln
 
 # H-DOS end
@@ -250,12 +268,13 @@ goto src/
 
 # Compile exec bin
 rustc -C opt-level=3 -C strip=symbols instructions.rs -o execute-bin
-newdir-dev $HOME/.hwm/scripts; and copy-dev $here/execute-bin $HOME/.hwm/scripts
+newdir-dev $HOME/.hwm/scripts
+move-dev execute-bin $HOME/.hwm/scripts
 
 # Compile application menu execution bin
 rustc -C opt-level=3 -C strip=symbols h_navigator.rs -o h_navigator
 newdir-dev $HOME/.hwm/scripts/py-run
-copy-dev $here/h_navigator $HOME/.hwm/scripts/py-run/h_navigator
+move-dev $here/h_navigator $HOME/.hwm/scripts/py-run
 
 sayln
 

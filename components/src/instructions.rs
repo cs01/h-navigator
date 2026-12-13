@@ -30,6 +30,7 @@ fn main() {
         "SearchNavigationPrefetch",
         "SkiaGraphite",
         "StrictOriginIsolation",
+        "StripImageMetadataV1",
         "V8VmFuture",
         "Vulkan",
     ]
