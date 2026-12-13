@@ -3,7 +3,7 @@
 
 pkgname=h-navigator
 pkgver=7.0.0sp1
-pkgrel=1
+pkgrel=3
 pkgdesc='A highly modified, privacy-hardened service runtime and web browser for GNU Operating System / H-Linux, built on Brave Origin (nightly).'
 codename=aaron
 arch=(x86_64)
