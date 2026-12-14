@@ -17,337 +17,141 @@
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 
+#include <cerrno>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <vector>
 
-#include <cerrno>
 #include <signal.h>
 #include <unistd.h>
 
-static constexpr const char* WINDOW_TITLE =
+static constexpr std::string_view WINDOW_TITLE =
     "H Navigator [!CRACKED by cipheranarchist!]. "
     "Version 7.0.0 (Service Pack 1), built on Brave Origin. "
     "[Patched with Singleton Jailbreak]";
 
+/* X11 calls: the only unchecked code. Each copies what X11 returns into an
+   owning type and frees the X11 buffer before returning. */
 
-/* PID arg parser */
+__unsafe static std::vector<Window> query_children(Display* display, Window parent) {
+    Window root_return, parent_return;
+    Window* children = nullptr;
+    unsigned int count = 0;
+    std::vector<Window> out;
+    if (XQueryTree(display, parent, &root_return, &parent_return, &children, &count)) {
+        out.assign(children, children + count);
+        if (children != nullptr)
+            XFree(children);
+    }
+    return out;
+}
 
-__unsafe pid_t parse_pid(int argc, char** argv) {
+__unsafe static std::optional<unsigned long> window_pid(Display* display, Window window, Atom pid_atom) {
+    Atom type; int format; unsigned long items, after;
+    unsigned char* prop = nullptr;
+    std::optional<unsigned long> pid;
+    if (XGetWindowProperty(display, window, pid_atom, 0, 1, False, XA_CARDINAL, &type, &format,
+                           &items, &after, &prop) == Success &&
+        type == XA_CARDINAL && format == 32 && items == 1 && prop != nullptr)
+        pid = *reinterpret_cast<unsigned long*>(prop);
+    if (prop != nullptr)
+        XFree(prop);
+    return pid;
+}
 
-    if (argc != 2)
-        return -1;
+__unsafe static std::string window_name(Display* display, Window window, Atom name, Atom utf8) {
+    Atom type; int format; unsigned long items, after;
+    unsigned char* prop = nullptr;
+    std::string out;
+    if (XGetWindowProperty(display, window, name, 0, 256, False, utf8, &type, &format, &items,
+                           &after, &prop) == Success && prop != nullptr) {
+        out.assign(reinterpret_cast<const char*>(prop), items);
+        XFree(prop);
+    }
+    return out;
+}
 
-    char* end = nullptr;
+__unsafe static void set_title(Display* display, Window window, Atom name, Atom utf8, std::string_view title) {
+    std::string t(title);
+    XStoreName(display, window, t.c_str());
+    XChangeProperty(display, window, name, utf8, 8, PropModeReplace,
+                    reinterpret_cast<const unsigned char*>(t.data()), static_cast<int>(t.size()));
+}
 
-    long value = std::strtol(argv[1], &end, 10);
+__unsafe static Atom atom(Display* display, std::string_view name) {
+    std::string n(name);
+    return XInternAtom(display, n.c_str(), False);
+}
 
-    if (end == argv[1] || *end != '\0' || value <= 0)
-        return -1;
+/* Checked from here on. */
 
+static void collect_windows(Display* display, Window parent, Atom pid_atom,
+                            unsigned long target_pid, std::vector<Window>& windows) {
+    if (window_pid(display, parent, pid_atom) == target_pid)
+        windows.push_back(parent);
+    for (Window child : query_children(display, parent))
+        collect_windows(display, child, pid_atom, target_pid, windows);
+}
+
+static void update_titles(Display* display, Window root, unsigned long target_pid) {
+    Atom pid_atom = atom(display, "_NET_WM_PID");
+    Atom net_wm_name = atom(display, "_NET_WM_NAME");
+    Atom utf8_string = atom(display, "UTF8_STRING");
+    std::vector<Window> windows;
+    collect_windows(display, root, pid_atom, target_pid, windows);
+    for (Window window : windows) {
+        if (window_name(display, window, net_wm_name, utf8_string).find("Privacy error") != std::string::npos)
+            continue;
+        set_title(display, window, net_wm_name, utf8_string, WINDOW_TITLE);
+    }
+}
+
+static std::optional<pid_t> parse_pid(std::string_view arg) {
+    if (arg.empty() || arg.size() > 9)
+        return std::nullopt;
+    long value = 0;
+    for (char c : arg) {
+        if (c < '0' || c > '9')
+            return std::nullopt;
+        value = value * 10 + (c - '0');
+    }
+    if (value <= 0)
+        return std::nullopt;
     return static_cast<pid_t>(value);
 }
 
+__unsafe static int x11_error_handler(Display*, XErrorEvent*) { return 0; }
 
-/* X11 window PID verification */
+__unsafe static bool process_alive(pid_t pid) { return kill(pid, 0) == 0 || errno == EPERM; }
 
-__unsafe bool window_matches_pid(
-    Display* display,
-    Window window,
-    Atom pid_atom,
-    unsigned long target_pid
-) {
-
-    Atom actual_type;
-    int actual_format;
-
-    unsigned long item_count;
-    unsigned long bytes_after;
-
-    unsigned char* property = nullptr;
-
-    int status = XGetWindowProperty(
-        display,
-        window,
-        pid_atom,
-        0,
-        1,
-        False,
-        XA_CARDINAL,
-        &actual_type,
-        &actual_format,
-        &item_count,
-        &bytes_after,
-        &property
-    );
-
-    bool matches = false;
-
-    if (
-        status == Success &&
-        actual_type == XA_CARDINAL &&
-        actual_format == 32 &&
-        item_count == 1 &&
-        property != nullptr
-    ) {
-
-        unsigned long window_pid = 0;
-
-        std::memcpy(
-            &window_pid,
-            property,
-            sizeof(window_pid)
-        );
-
-        matches = (window_pid == target_pid);
-    }
-
-    if (property != nullptr)
-        XFree(property);
-
-    return matches;
-}
-
-
-/* Recursive X11 window discovery */
-
-__unsafe void collect_windows(
-    Display* display,
-    Window parent,
-    Atom pid_atom,
-    unsigned long target_pid,
-    std::vector<Window>& windows
-) {
-
-    if (
-        window_matches_pid(
-            display,
-            parent,
-            pid_atom,
-            target_pid
-        )
-    ) {
-        windows.push_back(parent);
-    }
-
-    Window root_return;
-    Window parent_return;
-
-    Window* children = nullptr;
-
-    unsigned int child_count = 0;
-
-    if (
-        !XQueryTree(
-            display,
-            parent,
-            &root_return,
-            &parent_return,
-            &children,
-            &child_count
-        )
-    ) {
-        return;
-    }
-
-    for (
-        unsigned int i = 0;
-        i < child_count;
-        ++i
-    ) {
-
-        collect_windows(
-            display,
-            children[i],
-            pid_atom,
-            target_pid,
-            windows
-        );
-    }
-
-    if (children != nullptr)
-        XFree(children);
-}
-
-
-/* 'thisissafe' crack helper */
-
-
-__unsafe bool is_privacy_error(
-    Display* display,
-    Window window,
-    Atom net_wm_name,
-    Atom utf8_string
-) {
-    Atom actual_type;
-    int actual_format;
-    unsigned long item_count;
-    unsigned long bytes_after;
-    unsigned char* prop = nullptr;
-
-    int status = XGetWindowProperty(
-        display,
-        window,
-        net_wm_name,
-        0,
-        256,
-        False,
-        utf8_string,
-        &actual_type,
-        &actual_format,
-        &item_count,
-        &bytes_after,
-        &prop
-    );
-
-    bool found = false;
-    if (status == Success && prop != nullptr) {
-        if (std::strstr(reinterpret_cast<const char*>(prop), "Privacy error") != nullptr) {
-            found = true;
-        }
-        XFree(prop);
-    }
-    return found;
-}
-
-
-/* Window title enforcement */
-
-__unsafe void update_titles(
-    Display* display,
-    unsigned long target_pid
-) {
-
-    Atom pid_atom = XInternAtom(
-        display,
-        "_NET_WM_PID",
-        False
-    );
-
-    Atom net_wm_name = XInternAtom(
-        display,
-        "_NET_WM_NAME",
-        False
-    );
-
-    Atom utf8_string = XInternAtom(
-        display,
-        "UTF8_STRING",
-        False
-    );
-
-    Window root = DefaultRootWindow(display);
-
-    std::vector<Window> windows;
-
-    collect_windows(
-        display,
-        root,
-        pid_atom,
-        target_pid,
-        windows
-    );
-
-    for (Window window : windows) {
-
-        if (is_privacy_error(display, window, net_wm_name, utf8_string)) {
-            continue;
-        }
-
-            // Legacy window title
-        XStoreName(
-            display,
-            window,
-            WINDOW_TITLE
-        );
-
-            // Modern EWMH UTF-8 window title
-        XChangeProperty(
-            display,
-            window,
-            net_wm_name,
-            utf8_string,
-            8,
-            PropModeReplace,
-            reinterpret_cast<const unsigned char*>(WINDOW_TITLE),
-            static_cast<int>(std::strlen(WINDOW_TITLE))
-        );
-    }
-
-    if (!windows.empty())
-        XFlush(display);
-}
-
-
-/* Non-fatal X11 error handler */
-
-__unsafe int x11_error_handler(Display* /*display*/, XErrorEvent* event) {
-    if (event->error_code == BadWindow || event->error_code == BadDrawable) {
-        return 0;
-    }
-    return 0;
-}
-
-
-/* Native runtime supervisor */
-
-__unsafe void run_manager(pid_t brave_pid) {
-
+__unsafe static void run_manager(pid_t brave_pid) {
     Display* display = XOpenDisplay(nullptr);
-
     if (display == nullptr) {
-        std::printf(
-            "Cannot connect to X11 display.\n"
-        );
-
+        std::printf("Cannot connect to X11 display.\n");
         return;
     }
-    
     XSetErrorHandler(x11_error_handler);
-
-    std::printf(
-        "H Navigator Window Manager active. PID: %ld\n",
-        static_cast<long>(brave_pid)
-    );
-
-    while (
-        kill(brave_pid, 0) == 0 ||
-        errno == EPERM
-    ) {
-
-        update_titles(
-            display,
-            static_cast<unsigned long>(brave_pid)
-        );
-
+    std::printf("H Navigator Window Manager active. PID: %ld\n", static_cast<long>(brave_pid));
+    Window root = DefaultRootWindow(display);
+    while (process_alive(brave_pid)) {
+        update_titles(display, root, static_cast<unsigned long>(brave_pid));
+        XFlush(display);
         sleep(2);
     }
-
     XCloseDisplay(display);
-
-    std::printf(
-        "H Navigator Window Manager stopped.\n"
-    );
+    std::printf("H Navigator Window Manager stopped.\n");
 }
 
-
-/* Entry point */
-
 int main(int argc, char** argv) {
-
-    pid_t brave_pid = parse_pid(argc, argv);
-
-    if (brave_pid <= 0) {
-
-        std::printf(
-            "Usage: h-navigator-window-manager PID\n"
-        );
-
+    std::optional<pid_t> pid;
+    if (argc == 2)
+        pid = parse_pid(argv[1]);
+    if (!pid) {
+        std::printf("Usage: h-navigator-window-manager PID\n");
         return 1;
     }
-
-    run_manager(brave_pid);
-
+    run_manager(*pid);
     return 0;
 }

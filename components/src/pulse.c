@@ -118,7 +118,7 @@ void handle_flatline(pid_t h_nav_pgid,
     };
 
     int num_keys = (int)(sizeof(key_files) / sizeof(key_files[0]));
-    char filepath[512] __null_terminated = {0};
+    char filepath[512] = {0};
 
     /*
      * 1. Destroy authentication keys.
@@ -178,7 +178,7 @@ int main(int argc, const char *__null_terminated argv[])
     int fd;
     struct pollfd pfd;
     char buffer[16];
-    char fifo_path[512] __null_terminated = {0};
+    char fifo_path[512] = {0};
 
     if (argc < 3) {
         fprintf(stderr,
